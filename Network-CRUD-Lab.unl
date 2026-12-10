@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<lab name="Network-CRUD-Lab" version="1" scripttimeout="300" lock="0">
+  <topology>
+    <nodes>
+      <node id="1" name="R1" type="dynamips" template="c3725" image="c3725-adventerprisek9-mz.124-15.T14.image" idlepc="0x60c08728" nvram="128" ram="256" console="" delay="0" icon="Router-2D-Gen-White-S.svg" config="0" left="873" top="333">
+        <interface id="0" name="fa0/0" type="ethernet" network_id="1"/>
+      </node>
+      <node id="2" name="R2" type="dynamips" template="c3725" image="c3725-adventerprisek9-mz.124-15.T14.image" idlepc="0x60c08728" nvram="128" ram="256" console="" delay="0" icon="Router-2D-Gen-White-S.svg" config="0" left="900" top="474">
+        <interface id="0" name="fa0/0" type="ethernet" network_id="3"/>
+      </node>
+      <node id="3" name="SW1" type="dynamips" template="c3725" image="c3725-adventerprisek9-mz.124-15.T14.image" idlepc="0x60c08728" nvram="128" ram="256" console="" delay="0" icon="Switch-2D-L2-Generic-S.svg" config="0" left="708" top="390">
+        <slot id="1" module="NM-16ESW"/>
+        <interface id="16" name="fa1/0" type="ethernet" network_id="1"/>
+        <interface id="17" name="fa1/1" type="ethernet" network_id="3"/>
+        <interface id="31" name="fa1/15" type="ethernet" network_id="2"/>
+      </node>
+    </nodes>
+    <networks>
+      <network id="2" type="pnet0" name="Cloud0" left="447" top="360" visibility="1" icon="01-Cloud-Default.svg"/>
+      <network id="1" type="bridge" name="Net-R1iface_0" left="726" top="331" visibility="0" icon="lan.png"/>
+      <network id="3" type="bridge" name="Net-R2iface_0" left="789" top="217" visibility="0" icon="lan.png"/>
+    </networks>
+  </topology>
+</lab>

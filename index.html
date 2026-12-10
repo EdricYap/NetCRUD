@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EVE-NG Network CRUD Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>EVE-NG Automated Network CRUD Manager</h1>
+    <p>HTML + CSS Frontend connected to Python Netmiko &amp; PyYAML</p>
+  </header>
+
+  <div class="container">
+    <!-- Left Column: Target Devices -->
+    <div class="card">
+      <h2>1. Target Devices</h2>
+      <div id="device-list">Loading devices...</div>
+      <div class="btn-group">
+        <button class="secondary" onclick="toggleAll(true)">Select All</button>
+        <button class="secondary" onclick="toggleAll(false)">Clear</button>
+      </div>
+    </div>
+
+    <!-- Right Column: CRUD Operations -->
+    <div class="card">
+      <h2>2. CRUD Operations</h2>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('create', this)">CREATE</button>
+        <button class="tab-btn" onclick="switchTab('read', this)">READ</button>
+        <button class="tab-btn" onclick="switchTab('update', this)">UPDATE</button>
+        <button class="tab-btn" onclick="switchTab('delete', this)">DELETE</button>
+      </div>
+
+      <!-- CREATE PANEL -->
+      <div id="panel-create" class="panel active">
+        <div class="form-row">
+          <label>Create Action</label>
+          <select id="create-action" onchange="renderCreateFields()">
+            <option value="loopback">Create Loopback Interface</option>
+            <option value="vlan">Create VLAN (Switch)</option>
+            <option value="route">Create Static Route</option>
+            <option value="user">Create Local Admin User</option>
+          </select>
+        </div>
+        <div id="create-fields"></div>
+        <button onclick="submitAction('create')">Run CREATE</button>
+      </div>
+
+      <!-- READ PANEL -->
+      <div id="panel-read" class="panel">
+        <div class="form-row">
+          <label>Read Action</label>
+          <select id="read-action">
+            <option value="interfaces">Retrieve Interface Status (show ip interface brief)</option>
+            <option value="routes_vlans">Fetch Routing Table &amp; VLAN Database</option>
+            <option value="backup">Backup Running-Config to Timestamped .txt File</option>
+          </select>
+        </div>
+        <button onclick="submitAction('read')">Run READ</button>
+      </div>
+
+      <!-- UPDATE PANEL -->
+      <div id="panel-update" class="panel">
+        <div class="form-row">
+          <label>Update Action</label>
+          <select id="update-action" onchange="renderUpdateFields()">
+            <option value="ip">Modify Interface IP &amp; Mask</option>
+            <option value="desc">Modify Interface Description</option>
+            <option value="state">Toggle Interface State (up / down)</option>
+          </select>
+        </div>
+        <div id="update-fields"></div>
+        <button onclick="submitAction('update')">Run UPDATE</button>
+      </div>
+
+      <!-- DELETE PANEL -->
+      <div id="panel-delete" class="panel">
+        <div class="form-row">
+          <label>Delete Action</label>
+          <select id="delete-action" onchange="renderDeleteFields()">
+            <option value="loopback">Remove Loopback Interface</option>
+            <option value="vlan">Remove VLAN</option>
+            <option value="route">Remove Static Route</option>
+            <option value="user">Remove Local User Account</option>
+          </select>
+        </div>
+        <div id="delete-fields"></div>
+        <button class="danger" onclick="submitAction('delete')">Run DELETE</button>
+      </div>
+    </div>
+
+    <!-- Bottom Output Console -->
+    <div class="card log-card">
+      <div class="log-header">
+        <h2>3. Live Netmiko Execution &amp; Verification Output</h2>
+        <div>
+          <span id="status">Ready</span>
+          <button class="secondary clear-btn" onclick="document.getElementById('console').textContent=''">Clear Log</button>
+        </div>
+      </div>
+      <pre id="console">Ready. Select target device(s) and click a CRUD button to execute...</pre>
+    </div>
+  </div>
+
+  <script>
+    async function loadDevices() {
+      const res = await fetch('/api/devices');
+      const devices = await res.json();
+      const list = document.getElementById('device-list');
+      list.innerHTML = devices.map(d => `
+        <label class="dev-item">
+          <input type="checkbox" class="dev-chk" value="${d.name}" />
+          <span><strong>${d.name}</strong> (${d.host})</span>
+        </label>
+      `).join('');
+    }
+
+    function toggleAll(state) {
+      document.querySelectorAll('.dev-chk').forEach(cb => cb.checked = state);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('panel-' + name).classList.add('active');
+    }
+
+    function renderCreateFields() {
+      const act = document.getElementById('create-action').value;
+      const box = document.getElementById('create-fields');
+      if (act === 'loopback') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Loopback ID</label><input id="c_id" value="10"></div>
+            <div class="form-row"><label>IP Address</label><input id="c_ip" value="10.10.10.1"></div>
+          </div>
+          <div class="form-row"><label>Subnet Mask</label><input id="c_mask" value="255.255.255.0"></div>`;
+      } else if (act === 'vlan') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>VLAN ID</label><input id="c_vid" value="20"></div>
+            <div class="form-row"><label>VLAN Name</label><input id="c_vname" value="AUTOMATION_VLAN"></div>
+          </div>`;
+      } else if (act === 'route') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Destination Network</label><input id="c_net" value="172.16.0.0"></div>
+            <div class="form-row"><label>Destination Mask</label><input id="c_rmask" value="255.255.0.0"></div>
+          </div>
+          <div class="form-row"><label>Next-Hop IP</label><input id="c_nh" value="192.168.56.12"></div>`;
+      } else if (act === 'user') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Username</label><input id="c_user" value="netops"></div>
+            <div class="form-row"><label>Password / Secret</label><input id="c_pwd" value="cisco123"></div>
+          </div>`;
+      }
+    }
+
+    function renderUpdateFields() {
+      const act = document.getElementById('update-action').value;
+      const box = document.getElementById('update-fields');
+      if (act === 'ip') {
+        box.innerHTML = `
+          <div class="form-row"><label>Interface Name</label><input id="u_iface" value="Loopback10"></div>
+          <div class="grid-2">
+            <div class="form-row"><label>New IP Address</label><input id="u_ip" value="10.10.20.1"></div>
+            <div class="form-row"><label>New Subnet Mask</label><input id="u_mask" value="255.255.255.0"></div>
+          </div>`;
+      } else if (act === 'desc') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Interface Name</label><input id="u_iface" value="Loopback10"></div>
+            <div class="form-row"><label>New Description</label><input id="u_desc" value="Updated via Web UI"></div>
+          </div>`;
+      } else if (act === 'state') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Interface Name</label><input id="u_iface" value="Loopback10"></div>
+            <div class="form-row"><label>State</label>
+              <select id="u_state"><option value="up">up (no shutdown)</option><option value="down">down (shutdown)</option></select>
+            </div>
+          </div>`;
+      }
+    }
+
+    function renderDeleteFields() {
+      const act = document.getElementById('delete-action').value;
+      const box = document.getElementById('delete-fields');
+      if (act === 'loopback') {
+        box.innerHTML = `<div class="form-row"><label>Loopback ID</label><input id="d_id" value="10"></div>`;
+      } else if (act === 'vlan') {
+        box.innerHTML = `<div class="form-row"><label>VLAN ID</label><input id="d_vid" value="20"></div>`;
+      } else if (act === 'route') {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="form-row"><label>Destination Network</label><input id="d_net" value="172.16.0.0"></div>
+            <div class="form-row"><label>Destination Mask</label><input id="d_rmask" value="255.255.0.0"></div>
+          </div>
+          <div class="form-row"><label>Next-Hop IP</label><input id="d_nh" value="192.168.56.12"></div>`;
+      } else if (act === 'user') {
+        box.innerHTML = `<div class="form-row"><label>Username to Delete</label><input id="d_user" value="netops"></div>`;
+      }
+    }
+
+    async function submitAction(category) {
+      const targets = Array.from(document.querySelectorAll('.dev-chk:checked')).map(cb => cb.value);
+      if (targets.length === 0) {
+        alert('Please select at least one target device.');
+        return;
+      }
+
+      const payload = { category, targets, params: {} };
+
+      if (category === 'create') {
+        const act = document.getElementById('create-action').value;
+        payload.action = act;
+        if (act === 'loopback') payload.params = { id: c_id.value, ip: c_ip.value, mask: c_mask.value };
+        if (act === 'vlan') payload.params = { vid: c_vid.value, vname: c_vname.value };
+        if (act === 'route') payload.params = { net: c_net.value, mask: c_rmask.value, nh: c_nh.value };
+        if (act === 'user') payload.params = { user: c_user.value, pwd: c_pwd.value };
+      } else if (category === 'read') {
+        payload.action = document.getElementById('read-action').value;
+      } else if (category === 'update') {
+        const act = document.getElementById('update-action').value;
+        payload.action = act;
+        if (act === 'ip') payload.params = { iface: u_iface.value, ip: u_ip.value, mask: u_mask.value };
+        if (act === 'desc') payload.params = { iface: u_iface.value, desc: u_desc.value };
+        if (act === 'state') payload.params = { iface: u_iface.value, state: u_state.value };
+      } else if (category === 'delete') {
+        const act = document.getElementById('delete-action').value;
+        payload.action = act;
+        if (!confirm(`Confirm DELETE (${act}) on: ${targets.join(', ')}?`)) return;
+        if (act === 'loopback') payload.params = { id: d_id.value };
+        if (act === 'vlan') payload.params = { vid: d_vid.value };
+        if (act === 'route') payload.params = { net: d_net.value, mask: d_rmask.value, nh: d_nh.value };
+        if (act === 'user') payload.params = { user: d_user.value };
+      }
+
+      document.getElementById('status').textContent = 'Running SSH commands...';
+      document.getElementById('console').textContent = `Executing ${category.toUpperCase()} on [${targets.join(', ')}]...\n`;
+
+      const res = await fetch('/api/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById('console').textContent = data.output;
+      document.getElementById('status').textContent = 'Ready';
+    }
+
+    loadDevices();
+    renderCreateFields();
+    renderUpdateFields();
+    renderDeleteFields();
+  </script>
+</body>
+</html>
